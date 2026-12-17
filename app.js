@@ -66,13 +66,14 @@ const fabButton=document.getElementById("fabButton");
 const fabMenu=document.getElementById("fabMenu");
 
 const money=n=>Number(n||0).toLocaleString(undefined,{style:"currency",currency:"USD"});
-const today=()=>new Date().toISOString().slice(0,10);
+const localDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const today=()=>localDate(new Date());
 const el=id=>document.getElementById(id);
 function safe(v){const _m={"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"};return String(v||"").replace(/[&<>"']/g,c=>_m[c]);}
 function cleanPhone(p){return String(p||"").replace(/\D/g,"");}
 function dateLabel(v){if(!v)return"";const d=new Date(v+"T00:00:00");return isNaN(d)?v:d.toLocaleDateString();}
 function timeLabel(v){if(!v)return"";const[h,m]=v.split(":");let hr=Number(h);const ap=hr>=12?"PM":"AM";hr=hr%12||12;return`${hr}:${m||"00"} ${ap}`;}
-function addDays(dv,days){const d=new Date((dv||today())+"T00:00:00");d.setDate(d.getDate()+days);return d.toISOString().slice(0,10);}
+function addDays(dv,days){const d=new Date((dv||today())+"T00:00:00");d.setDate(d.getDate()+days);return localDate(d);}
 function daysBetween(from,to){if(!from||!to)return 0;return Math.max(0,Math.floor((new Date(to+"T00:00:00")-new Date(from+"T00:00:00"))/(1000*60*60*24)));}
 
 // Haversine formula — straight-line distance between two lat/lng points in miles
@@ -458,9 +459,9 @@ appRoot.innerHTML=`
 <section id="appScreen" class="hidden">
   <section id="dashboardView">
     <div class="statsStrip">
-      <div class="statPill" onclick="openPayments()"><div class="statPillVal" id="dashPaid">$0</div><div class="statPillLabel">Collected</div></div>
+      <div class="statPill" onclick="openPayments()"><div class="statPillVal" id="dashPaid">$0</div><div class="statPillLabel" id="dashPaidLabel">Collected</div></div>
       <div class="statPill statPillOwe" onclick="openOwedJobs()"><div class="statPillVal" id="dashOwed">$0</div><div class="statPillLabel">Owed</div></div>
-      <div class="statPill statPillProfit" onclick="openProfitBreakdown()"><div class="statPillVal" id="dashProfit">$0</div><div class="statPillLabel">Profit</div></div>
+      <div class="statPill statPillProfit" onclick="openProfitBreakdown()"><div class="statPillVal" id="dashProfit">$0</div><div class="statPillLabel" id="dashProfitLabel">Profit</div></div>
       <div class="statPill" onclick="showView('invoicesView')"><div class="statPillVal" id="dashInvoiceCount">0</div><div class="statPillLabel">Invoices</div></div>
     </div>
     <div id="trendStrip" style="padding:0 14px 8px;font-size:12px;color:var(--text-secondary,#9a8f80)"></div>
@@ -525,7 +526,7 @@ appRoot.innerHTML=`
 
     <div id="reportOverview" style="padding:12px">
       <div id="reportHeroCard" class="heroCard heroCardPos">
-        <div class="heroLabel">Net Profit</div>
+        <div class="heroLabel" id="heroLabel">Net Profit</div>
         <div class="heroProfit" id="profitNet">$0</div>
         <div id="heroStatus" class="heroStatus">Calculating...</div>
         <div class="heroStats">
@@ -539,6 +540,7 @@ appRoot.innerHTML=`
         <div class="healthTitle">Business Health</div>
         <div id="healthAlerts"></div>
       </div>
+      <div class="box" style="margin:0 0 12px"><h2 style="margin-bottom:4px">Year by Year</h2><div class="small" style="margin-bottom:10px">Each year starts fresh on January 1. Past years stay saved here.</div><div id="yearByYear"></div></div>
       <div class="box" style="margin:0 0 12px"><h2 style="margin-bottom:12px">Last 6 Months</h2><div id="revenueChart"></div></div>
       <div class="box" style="margin:0 0 12px"><h2 style="margin-bottom:10px">Top Customers</h2><div id="topCustomers"></div></div>
       <div class="box" style="margin:0 0 12px"><h2 style="margin-bottom:10px">Expense Breakdown</h2><div id="expenseBreakdown"></div></div>
@@ -555,6 +557,7 @@ appRoot.innerHTML=`
           <button style="width:auto;padding:12px 18px" onclick="generatePeriodReport()">Generate</button>
           <button class="secondary" style="width:auto;padding:12px 18px" onclick="clearProfitFilter()">Clear</button>
         </div>
+        <div class="row noPrint" style="gap:8px;margin-top:8px"><button class="secondary" style="width:auto;padding:8px 14px" onclick="setReportYear(0)">This Year</button><button class="secondary" style="width:auto;padding:8px 14px" onclick="setReportYear(-1)">Last Year</button></div>
       </div>
       <div id="periodReportContent"></div>
     </div>
@@ -1506,6 +1509,7 @@ window.toggleBox=function(id,forceOpen){
   }
 };
 window.clearProfitFilter=function(){el("profitFrom").value="";el("profitTo").value="";renderAll();};
+window.setReportYear=function(offset){const y=new Date().getFullYear()+offset;el("profitFrom").value=`${y}-01-01`;el("profitTo").value=`${y}-12-31`;renderAll();if(typeof generatePeriodReport==="function")generatePeriodReport();};
 
 function getCustomer(id){return customers.find(c=>c.id===id);}
 function getCustomerName(id){return getCustomer(id)?.name||"Unknown customer";}
@@ -1741,7 +1745,7 @@ window.createJobFromRecurring=async function(id){
   if(r.frequency==="weekly")nd=addDays(nd,7);
   else if(r.frequency==="biweekly")nd=addDays(nd,14);
   else if(r.frequency==="custom"&&r.customDays)nd=addDays(nd,Number(r.customDays));
-  else if(r.frequency==="monthly"){const d=new Date(nd+"T00:00:00");d.setMonth(d.getMonth()+1);nd=d.toISOString().slice(0,10);}
+  else if(r.frequency==="monthly"){const d=new Date(nd+"T00:00:00");d.setMonth(d.getMonth()+1);nd=localDate(d);}
   await updateDoc(doc(db,"recurring",id),{nextDate:nd});showToast("Job created from recurring");
 };
 
@@ -2395,6 +2399,22 @@ function setupWorkflowDragAndDrop(){
   });
 }
 
+function renderYearByYear(thisYr,lastYr,todayMD){
+  const box=el("yearByYear");if(!box)return;
+  const rows={};
+  const row=y=>rows[y]||(rows[y]={collected:0,expenses:0,jobs:0});
+  payments.forEach(p=>{if(p.date)row(p.date.slice(0,4)).collected+=Number(p.amount||0);});
+  expenses.forEach(e=>{if(e.date)row(e.date.slice(0,4)).expenses+=Number(e.amount||0);});
+  jobs.forEach(j=>{if(j.date)row(j.date.slice(0,4)).jobs++;});
+  row(thisYr);
+  const years=Object.keys(rows).filter(y=>/^\d{4}$/.test(y)&&y<=thisYr).sort().reverse();
+  const lastSame=payments.filter(p=>(p.date||"").slice(0,4)===lastYr&&p.date.slice(4)<=todayMD).reduce((s,p)=>s+Number(p.amount||0),0);
+  const cur=rows[thisYr].collected;
+  let compare="";
+  if(lastSame>0){const pct=Math.round((cur-lastSame)/lastSame*100);compare=`<div class="small" style="margin-bottom:10px">${thisYr} so far: <b>${money(cur)}</b> collected vs <b>${money(lastSame)}</b> by this date in ${lastYr} (<span style="color:${pct>=0?"#087443":"#b42318"}">${pct>=0?"↑":"↓"}${Math.abs(pct)}%</span>)</div>`;}
+  box.innerHTML=compare+`<table class="periodTable" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left">Year</th><th style="text-align:right">Collected</th><th style="text-align:right">Expenses</th><th style="text-align:right">Profit</th><th style="text-align:right">Jobs</th></tr></thead><tbody>${years.map(y=>{const r=rows[y],pr=r.collected-r.expenses;return`<tr><td><b>${y}</b>${y===thisYr?' <span class="small">so far</span>':""}</td><td style="text-align:right;color:#087443">${money(r.collected)}</td><td style="text-align:right;color:#b42318">${money(r.expenses)}</td><td style="text-align:right;font-weight:700;color:${pr>=0?"#087443":"#b42318"}">${money(pr)}</td><td style="text-align:right">${r.jobs}</td></tr>`;}).join("")}</tbody></table>`;
+}
+
 function renderRevenueChart(){
   const chartEl=el("revenueChart");if(!chartEl)return;
   const months=[];
@@ -2579,6 +2599,13 @@ function renderAll(){
   const _lastJobs=jobs.filter(j=>(j.date||"").slice(0,7)===_lastM).length;
   const _mName=_now.toLocaleDateString(undefined,{month:"short"});
   const allExp=expenses.reduce((s,e)=>s+Number(e.amount||0),0);
+  // Year-to-date: totals restart every January 1; older years stay in the data
+  const _yr=String(_now.getFullYear()),_lastYr=String(_now.getFullYear()-1);
+  const _todayMD=today().slice(4); // "-MM-DD"
+  const _inYear=(d,y)=>(d||"").slice(0,4)===y;
+  const ytdPaid=payments.filter(p=>_inYear(p.date,_yr)).reduce((s,p)=>s+Number(p.amount||0),0);
+  const ytdExp=expenses.filter(e=>_inYear(e.date,_yr)).reduce((s,e)=>s+Number(e.amount||0),0);
+  const lastYtdPaid=payments.filter(p=>_inYear(p.date,_lastYr)&&(p.date||"").slice(4)<=_todayMD).reduce((s,p)=>s+Number(p.amount||0),0);
   const totalOwed=jobs.reduce((s,j)=>s+jobBalance(j),0);
   const fPaid=fPmts.reduce((s,p)=>s+Number(p.amount||0),0);
   const fExpTotal=fExps.reduce((s,e)=>s+Number(e.amount||0),0);
@@ -2586,9 +2613,11 @@ function renderAll(){
   const upcoming=jobs.filter(j=>j.date>today()&&j.date<=addDays(today(),7));
   const custWithBal=customers.filter(c=>customerTotals(c.id).owed>0);
 
-  el("dashPaid").innerText=money(allPaid);el("dashOwed").innerText=money(totalOwed);
-  el("dashExpenses").innerText=money(allExp);
-  const profitVal=allPaid-allExp;
+  el("dashPaid").innerText=money(ytdPaid);el("dashOwed").innerText=money(totalOwed);
+  el("dashExpenses").innerText=money(ytdExp);
+  if(el("dashPaidLabel"))el("dashPaidLabel").innerText=`Collected ${_yr}`;
+  if(el("dashProfitLabel"))el("dashProfitLabel").innerText=`Profit ${_yr}`;
+  const profitVal=ytdPaid-ytdExp;
   el("dashProfit").innerText=money(profitVal);
   const profitPill=document.querySelector(".statPillProfit");
   if(profitPill){profitPill.querySelector(".statPillVal").style.color=profitVal>=0?"#087443":"#b42318";}
@@ -2601,12 +2630,15 @@ function renderAll(){
     const parts=[];
     if(_thisCollected>0||_lastCollected>0)parts.push(`${_mName}: ${money(_thisCollected)} collected${cPct!==null?" "+trendArrow(cPct)+" vs last month":""}`);
     if(_thisJobs>0||_lastJobs>0)parts.push(`${_thisJobs} job${_thisJobs!==1?"s":""} scheduled${jPct!==null?" "+trendArrow(jPct):""}`)
+    if(lastYtdPaid>0){const yPct=Math.round((ytdPaid-lastYtdPaid)/lastYtdPaid*100);parts.push(`${_yr} so far ${trendArrow(yPct)} vs ${money(lastYtdPaid)} by this date in ${_lastYr}`);}
     trendEl.innerHTML=parts.join(" &nbsp;·&nbsp; ");
   }
   el("dashTodayJobs").innerText=todayJobs.length;el("dashUpcomingJobs").innerText=upcoming.length;
   el("dashRecurringJobs").innerText=recurring.length;el("dashInvoiceCount").innerText=custWithBal.length;
   el("profitPaid").innerText=money(fPaid);el("profitExpenses").innerText=money(fExpTotal);
-  const netVal=fPaid-fExpTotal;el("profitNet").innerText=money(netVal);if(el("profitNet"))el("profitNet").style.color=netVal>=0?"#087443":"#b42318";
+  const netVal=fPaid-fExpTotal;el("profitNet").innerText=money(netVal);
+  if(el("heroLabel"))el("heroLabel").innerText=(filterFrom||filterTo)?`Net Profit (${filterFrom?dateLabel(filterFrom):"start"} – ${filterTo?dateLabel(filterTo):"today"})`:"Net Profit (all time)";
+  renderYearByYear(_yr,_lastYr,_todayMD);if(el("profitNet"))el("profitNet").style.color=netVal>=0?"#087443":"#b42318";
   el("profitOutstanding").innerText=money(totalOwed);
   const _jwAmt=jobs.filter(j=>Number(j.amount||0)>0);const _avgJob=_jwAmt.length?Math.round(_jwAmt.reduce((s,j)=>s+Number(j.amount||0),0)/_jwAmt.length):0;
   if(el("profitAvgJob"))el("profitAvgJob").innerText=money(_avgJob);
@@ -2635,9 +2667,9 @@ function renderAll(){
     const overdue30=jobs.filter(j=>jobBalance(j)>0&&j.date&&daysBetween(j.date,todayStr)>30&&daysBetween(j.date,todayStr)<=60);
     if(overdue30.length>0){const amt=overdue30.reduce((s,j)=>s+jobBalance(j),0);alerts.push({icon:"⚠️",text:`${overdue30.length} job${overdue30.length===1?"":"s"} overdue 30–60 days`,sub:`${money(amt)} has been outstanding over a month.`,color:"#b45309",action:"View aging",actionFn:"switchReportTab('aging')"});}
     // Profit health
-    if(profitVal<0)alerts.push({icon:"🔴",text:"Expenses exceed income",sub:`You're ${money(Math.abs(profitVal))} in the red. Review your expenses.`,color:"#b42318",action:"View expenses",actionFn:"showView('expensesView')"});
-    else if(profitVal===0&&allPaid>0)alerts.push({icon:"⚠️",text:"Break even",sub:"Income and expenses are equal. Watch margins.",color:"#b45309"});
-    else if(profitVal>0&&allPaid>0)alerts.push({icon:"✅",text:`${money(profitVal)} net profit`,sub:`${allPaid>0?Math.round(profitVal/allPaid*100):0}% profit margin.`,color:"#087443"});
+    if(profitVal<0)alerts.push({icon:"🔴",text:"Expenses exceed income",sub:`You're ${money(Math.abs(profitVal))} in the red so far in ${_yr}. Review your expenses.`,color:"#b42318",action:"View expenses",actionFn:"showView('expensesView')"});
+    else if(profitVal===0&&ytdPaid>0)alerts.push({icon:"⚠️",text:"Break even",sub:`Income and expenses are equal so far in ${_yr}. Watch margins.`,color:"#b45309"});
+    else if(profitVal>0&&ytdPaid>0)alerts.push({icon:"✅",text:`${money(profitVal)} net profit in ${_yr}`,sub:`${Math.round(profitVal/ytdPaid*100)}% profit margin this year.`,color:"#087443"});
     // Month trend
     const cPct=_lastCollected>0?Math.round((_thisCollected-_lastCollected)/_lastCollected*100):null;
     if(cPct!==null){
